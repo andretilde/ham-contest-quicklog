@@ -1,0 +1,58 @@
+name: Publish Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+
+      - name: Build and verify APK
+        run: |
+          ./gradlew --no-daemon assembleDebug lintDebug
+          apk="app/build/outputs/apk/debug/ham-contest-quicklog-debug.apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
+          cp "$apk" "ham-contest-quicklog-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          apk="ham-contest-quicklog-${tag}.apk"
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --generate-notes \
+              --title "Ham Contest Quicklog ${tag#v}"
+          fi
+
+          assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+          if ! grep -Fxq "$apk" <<< "$assets"; then
+            gh release upload "$tag" "$apk"
+          fi
+
+          if [[ "$(gh release view "$tag" --json isDraft --jq '.isDraft')" == true ]]; then
+            gh release edit "$tag" --draft=false
+          fi
