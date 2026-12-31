@@ -2,6 +2,7 @@ package io.github.andretilde.hamcontestquicklog;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -168,6 +169,8 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
 
         content.addView(text(getString(R.string.app_name), 28, INK, true));
+        addButton(content, "Contest server", false, !sending,
+                () -> startActivity(new Intent(this, ContestActivity.class)));
         LinearLayout location = card();
         location.addView(text("My toilet", 14, MUTED, false));
         if (toilet.isEmpty()) {

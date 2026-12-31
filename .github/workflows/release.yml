@@ -33,7 +33,7 @@ jobs:
 
       - name: Build and verify APK
         run: |
-          ./gradlew --no-daemon assembleDebug lintDebug
+          ./build-apk.sh
           apk="app/build/outputs/apk/debug/ham-contest-quicklog-debug.apk"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
           cp "$apk" "ham-contest-quicklog-${GITHUB_REF_NAME}.apk"
