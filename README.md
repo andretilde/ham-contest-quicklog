@@ -1,8 +1,19 @@
 # Ham Contest Quicklog
 
-Android 8.0+ app for quickly logging amateur radio contacts. Log with [40c3 TOTA Watch](https://40c3.totawatch.de/) or connect a Wavelog contest server.
+Android 8.0+ app for logging amateur radio contacts. On first launch choose **Wavelog contest**, **POTA** or **TOTA**. Quicklog remembers the choice. Tap **Change activity** to switch.
 
-[Download the APK from GitHub Releases](https://github.com/andretilde/ham-contest-quicklog/releases/latest).
+## Wavelog v2
+
+Tap **Set server** and enter your Wavelog HTTPS URL and API v2 bearer token. Both modes share one connection. See [server requirements and API details](CONTEST-API.md).
+
+- **Wavelog contest** uses an existing session’s station location and asks for the serials, exchange text or grid square configured in Wavelog. Enter serials manually. For a grid contest, check your station’s own locator in Wavelog first.
+- **POTA** uses Wavelog station profiles without a contest session. Choose a profile with your park reference to activate, or a profile without a park to hunt. Enter their park when hunting or working park-to-park. Quicklog keeps your station selected between contacts. Activators still [upload their ADIF logs to POTA](https://docs.pota.app/docs/rules.html) separately.
+
+Tap or drag the RS meters for voice contacts. Check the reports and frequency before sending. If a submission is interrupted, use **Check and finish logging** before retrying.
+
+## TOTA Watch
+
+Enter an event code or HTTPS event address under [totawatch.de](https://totawatch.de/). 40C3 has ended. The event must use the compatible TOTA Watch forms.
 
 1. Choose your toilet and sign in with CCC Hub or DARC SSO when prompted.
 2. Enable **I am a trainee** if you are operating with a trainer’s registered training callsign and select that callsign.
@@ -10,10 +21,6 @@ Android 8.0+ app for quickly logging amateur radio contacts. Log with [40c3 TOTA
 4. Send the QSO. A confirmed save returns you to waiting at the same toilet. Use **Change** or **Leave toilet** when you move.
 
 Reports start at 59 and the radio starts at 430200 kHz FM, or the website’s channel default if the signed-in account uses a channel list. Check the reports and radio settings before sending. If the save is unconfirmed, check your TOTA Watch profile before retrying.
-
-## Custom contest server
-
-Open **Contest server → Set server**. Enter your Wavelog HTTPS URL and API v2 bearer token, then select an existing contest session and log a contact. If a submission is interrupted, use **Check and finish logging**. See [server requirements and API details](CONTEST-API.md).
 
 ## Build and release
 

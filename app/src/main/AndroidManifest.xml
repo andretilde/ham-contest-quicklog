@@ -3,6 +3,8 @@
     <application android:allowBackup="false" android:label="@string/app_name"
         android:icon="@drawable/ic_tota" android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <activity android:name=".TotaActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".ContestActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".MainActivity" android:exported="true"

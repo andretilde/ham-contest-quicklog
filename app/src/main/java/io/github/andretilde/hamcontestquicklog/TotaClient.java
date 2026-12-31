@@ -23,8 +23,18 @@ import java.util.Locale;
 import java.util.Map;
 
 final class TotaClient {
-    static final String HOST = "40c3.totawatch.de";
-    static final String BASE = "https://" + HOST;
+    final String host;
+    final String base;
+
+    TotaClient(String event) {
+        if (!validEvent(event)) throw new IllegalArgumentException("Invalid TOTA event.");
+        host = event + ".totawatch.de";
+        base = "https://" + host;
+    }
+
+    static boolean validEvent(String event) {
+        return event != null && event.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?");
+    }
 
     record Channel(String frequency, String label) {}
     record Directory(List<String> stations, List<String> training, List<String> modes,
@@ -108,7 +118,7 @@ final class TotaClient {
             Element error = failure.selectFirst("form > p");
             throw new IOException(error == null ? "TOTA Watch could not change logging mode." : error.text());
         }
-        if (!path.equals(mode.location()) && !(BASE + path).equals(mode.location())) {
+        if (!path.equals(mode.location()) && !(base + path).equals(mode.location())) {
             throw new IOException("TOTA Watch did not confirm logging mode.");
         }
     }
@@ -147,12 +157,12 @@ final class TotaClient {
         return "/t/" + toilet + "/log";
     }
 
-    private static String requirePage(Response response) throws IOException {
+    private String requirePage(Response response) throws IOException {
         if (response.code() == 401 || (response.location() != null
                 && (response.location().equals("/login") || response.location().startsWith("/login?")))) {
             throw new SignInRequired();
         }
-        if (response.location() != null && response.location().matches("(/rules/?|" + java.util.regex.Pattern.quote(BASE) + "/rules/?)")) {
+        if (response.location() != null && response.location().matches("(/rules/?|" + java.util.regex.Pattern.quote(base) + "/rules/?)")) {
             throw new IOException("TOTA Watch logging is closed.");
         }
         if (response.code() != 200) {
@@ -173,7 +183,7 @@ final class TotaClient {
 
     private Response request(String path, String postBody, String contentType, boolean authenticated)
             throws IOException {
-        String uri = BASE + path;
+        String uri = base + path;
         HttpURLConnection connection = (HttpURLConnection) new URL(uri).openConnection();
         connection.setConnectTimeout(12_000);
         connection.setReadTimeout(15_000);

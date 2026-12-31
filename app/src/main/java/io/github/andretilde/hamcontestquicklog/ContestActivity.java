@@ -1,6 +1,5 @@
 package io.github.andretilde.hamcontestquicklog;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Build;
@@ -35,7 +34,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-public final class ContestActivity extends Activity {
+public final class ContestActivity extends QuicklogActivity {
     private static final String PREFERENCES = "wavelog-server";
     private static final String PENDING_ID = "pending-id";
     private static final String PENDING_CONTEST = "pending-contest";
@@ -50,6 +49,9 @@ public final class ContestActivity extends Activity {
     private ContestClient client;
     private List<ContestClient.Contest> contests = Collections.emptyList();
     private ContestClient.Contest selected;
+    private List<ContestClient.Station> stations = Collections.emptyList();
+    private ContestClient.Station station;
+    private boolean pota;
     private ContestClient.Submission pending;
     private long selectedId;
     private String message = "";
@@ -61,17 +63,18 @@ public final class ContestActivity extends Activity {
         prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE);
         draft = state == null ? new Bundle() : state.getBundle("draft");
         if (draft == null) draft = new Bundle();
-        selectedId = prefs.getLong("contest", 0);
+        pota = getIntent().getBooleanExtra("pota", false);
+        selectedId = prefs.getLong(pota ? "pota-station" : "contest", 0);
         String base = prefs.getString("server", "");
         if (!base.isEmpty()) client = new ContestClient(base, prefs.getString("token", ""));
         String id = prefs.getString(PENDING_ID, "");
         if (!id.isEmpty()) {
             pending = new ContestClient.Submission(prefs.getLong(PENDING_CONTEST, 0),
                     UUID.fromString(id), prefs.getString(PENDING_BODY, ""));
-            message = "A QSO is awaiting confirmation.";
+            message = (pending.contestId() == 0 ? "A POTA" : "A contest") + " QSO is awaiting confirmation.";
         }
         if (client == null || pending != null) render();
-        else loadContests();
+        else loadOptions();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -102,18 +105,25 @@ public final class ContestActivity extends Activity {
         scroll.requestApplyInsets();
         form.requestFocus();
 
-        title(form, "Wavelog contest server", 26);
-        if (client != null) title(form, client.base(), 14);
+        title(form, pota ? "Parks on the Air" : "Wavelog contest", 26);
+        if (client != null) title(form, client.base(), 14).setTextColor(MUTED);
         LinearLayout actions = row(form);
         addButton(actions, client == null ? "Set server" : "Server settings", this::settings);
-        addButton(actions, "Back to TOTA", this::finish);
+        addButton(actions, "Change activity", this::finish);
 
         if (!message.isEmpty()) {
             TextView status = title(form, message, 15);
             status.setTextColor(error ? 0xFFFFB4A1 : 0xFFB9F36D);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
-        if (client == null) return;
+        if (client == null) {
+            title(form, pota
+                    ? "Connect Wavelog v2 to log a hunt or activation. Choose a station profile with your park reference when activating."
+                    : "Connect Wavelog v2 and select an existing contest session. Your station profile supplies your location.", 17);
+            title(form, pota ? "Token scopes  ·  station:read, qso:read, qso:write"
+                    : "Token scopes  ·  contest:read, contest:write, qso:read, qso:write", 14);
+            return;
+        }
         if (pending != null) {
             title(form, "Pending QSO  " + pending.id(), 14);
             addButton(form, "Check and finish logging", () -> sendPending(false));
@@ -121,22 +131,55 @@ public final class ContestActivity extends Activity {
             return;
         }
 
-        addButton(form, "Refresh contests", this::loadContests);
-        if (contests.isEmpty()) return;
-        addButton(form, selected == null ? "Choose contest" : selected.toString(), this::chooseContest);
-        if (selected == null) return;
-        title(form, "Station profile " + selected.stationId(), 14);
+        addButton(form, pota ? "Refresh stations" : "Refresh contests", this::loadOptions);
+        if (pota) {
+            if (stations.isEmpty()) return;
+            title(form, "My station · Choose a park profile to activate or a home profile to hunt.", 15);
+            addButton(form, station == null ? "Choose station" : station.toString(), this::chooseStation);
+            if (station == null) return;
+            title(form, station.park().isEmpty() ? "Hunting" : "Activating " + station.park(), 18);
+        } else {
+            if (contests.isEmpty()) return;
+            addButton(form, selected == null ? "Choose contest" : selected.toString(), this::chooseContest);
+            if (selected == null) return;
+            title(form, "My location · Wavelog station " + selected.stationId(), 15);
+        }
         field(form, "Contacted callsign", "call", callInput(), "");
         field(form, "Frequency (MHz)", "frequency",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "");
         addButton(form, "Mode  " + draft.getString("mode", MODES[0]), this::chooseMode);
         LinearLayout reports = row(form);
-        field(reports, "RST sent", "rst_sent", callInput(), "59");
-        field(reports, "RST received", "rst_rcvd", callInput(), "59");
-        LinearLayout exchange = row(form);
-        field(exchange, "Exchange sent", "stx_string", callInput(), "");
-        field(exchange, "Exchange received", "srx_string", callInput(), "");
-        field(form, "Their grid square (optional)", "gridsquare", callInput(), "");
+        report(reports, "sent", "rst_sent");
+        report(reports, "received", "rst_rcvd");
+        if (pota) {
+            field(form, station.park().isEmpty() ? "Their park (e.g. US-0001)" : "Their park (optional, park-to-park)",
+                    "pota_ref", callInput(), "");
+            title(form, "Saves to Wavelog. Activators upload their ADIF log to POTA separately.", 14);
+        } else {
+            Exchange exchange = selected.exchange();
+            if (exchange.serial()) {
+                LinearLayout serials = row(form);
+                field(serials, "Serial sent", "stx", InputType.TYPE_CLASS_NUMBER, "");
+                field(serials, "Serial received", "srx", InputType.TYPE_CLASS_NUMBER, "");
+            }
+            if (exchange.text()) {
+                LinearLayout fields = row(form);
+                field(fields, "Exchange sent", "stx_string", callInput(), "");
+                String received = switch (exchange.copyTo()) {
+                    case "locator" -> "Grid received";
+                    case "qth" -> "QTH received";
+                    case "state" -> "State received";
+                    case "dok" -> "DOK received";
+                    default -> "Exchange received";
+                };
+                field(fields, received, "srx_string", callInput(), "");
+            }
+            if (exchange.grid()) {
+                field(form, "Their grid square", "gridsquare", callInput(), "");
+            } else if (!exchange.copyTo().equals("locator")) {
+                field(form, "Their grid square (optional)", "gridsquare", callInput(), "");
+            }
+        }
         addButton(form, "Send QSO", this::submit);
     }
 
@@ -177,25 +220,51 @@ public final class ContestActivity extends Activity {
                 selectedId = 0;
                 selected = null;
                 contests = Collections.emptyList();
+                stations = Collections.emptyList();
+                station = null;
+                prefs.edit().remove("contest").remove("pota-station").apply();
                 draft.clear();
             }
             client = configured;
-            prefs.edit().putString("server", configured.base()).putString("token", secret)
-                    .putLong("contest", selectedId).apply();
+            prefs.edit().putString("server", configured.base()).putString("token", secret).apply();
             dialog.dismiss();
-            if (pending == null) loadContests();
+            if (pending == null) loadOptions();
             else render();
         });
     }
 
-    private void loadContests() {
+    private void loadOptions() {
         ContestClient request = client;
+        if (pota) {
+            start("Loading stations…", request::stations, result -> {
+                stations = result;
+                station = stations.stream().filter(s -> s.id() == selectedId).findFirst().orElse(null);
+                if (station == null && stations.size() == 1) assignStation(stations.get(0));
+                return stations.isEmpty() ? "Create a station location in Wavelog first." : "";
+            }, ContestActivity::failureMessage);
+            return;
+        }
         start("Loading contests…", request::contests, result -> {
             contests = result;
             selected = contests.stream().filter(c -> c.id() == selectedId).findFirst().orElse(null);
             if (selected == null && contests.size() == 1) assignContest(contests.get(0));
             return contests.isEmpty() ? "This server has no contests." : "";
         }, ContestActivity::failureMessage);
+    }
+
+    private void chooseStation() {
+        String[] names = stations.stream().map(ContestClient.Station::toString).toArray(String[]::new);
+        new AlertDialog.Builder(this).setTitle("My station").setItems(names, (dialog, index) -> {
+            assignStation(stations.get(index));
+            render();
+        }).show();
+    }
+
+    private void assignStation(ContestClient.Station profile) {
+        if (profile.id() != selectedId) draft.remove("pota_ref");
+        station = profile;
+        selectedId = profile.id();
+        prefs.edit().putLong("pota-station", selectedId).apply();
     }
 
     private void chooseContest() {
@@ -208,7 +277,7 @@ public final class ContestActivity extends Activity {
 
     private void assignContest(ContestClient.Contest contest) {
         if (contest.id() != selectedId) {
-            for (String key : new String[]{"stx_string", "srx_string", "gridsquare"}) draft.remove(key);
+            for (String key : new String[]{"stx", "srx", "stx_string", "srx_string", "gridsquare"}) draft.remove(key);
         }
         selected = contest;
         selectedId = contest.id();
@@ -217,9 +286,36 @@ public final class ContestActivity extends Activity {
 
     private void chooseMode() {
         new AlertDialog.Builder(this).setTitle("Radio mode").setItems(MODES, (dialog, index) -> {
-            draft.putString("mode", MODES[index]);
+            if (!MODES[index].equals(draft.getString("mode", MODES[0]))) {
+                draft.remove("rst_sent");
+                draft.remove("rst_rcvd");
+                draft.putString("mode", MODES[index]);
+            }
             render();
         }).show();
+    }
+
+    private String defaultReport() {
+        return switch (draft.getString("mode", MODES[0])) {
+            case "CW", "RTTY" -> "599";
+            case "FT4", "FT8" -> "";
+            default -> "59";
+        };
+    }
+
+    private void report(LinearLayout reports, String direction, String key) {
+        String fallback = defaultReport();
+        if (!fallback.equals("59")) {
+            field(reports, (fallback.isEmpty() ? "dB " : "RST ") + direction, key, callInput(), fallback);
+            return;
+        }
+        String label = "RS " + direction;
+        String report = value(key, fallback);
+        addButton(reports, label + "\n" + (report.isEmpty() ? "—" : report), () ->
+                chooseReport(label, report, true, value -> {
+                    draft.putString(key, value);
+                    render();
+                }));
     }
 
     private void submit() {
@@ -241,7 +337,7 @@ public final class ContestActivity extends Activity {
             UUID id = UUID.randomUUID();
             LocalDateTime utc = LocalDateTime.now(ZoneOffset.UTC);
             JSONObject qso = new JSONObject();
-            qso.put("station_profile_id", selected.stationId());
+            qso.put("station_profile_id", pota ? station.id() : selected.stationId());
             qso.put("call", call);
             qso.put("qso_date", utc.toLocalDate().toString());
             qso.put("time_on", utc.format(TIME));
@@ -249,11 +345,14 @@ public final class ContestActivity extends Activity {
             qso.put("band", band);
             qso.put("mode", draft.getString("mode", MODES[0]));
             qso.put("comment", ContestClient.marker(id));
-            for (String key : new String[]{"rst_sent", "rst_rcvd", "stx_string", "srx_string", "gridsquare"}) {
-                String value = value(key, key.startsWith("rst_") ? "59" : "");
+            for (String key : new String[]{"rst_sent", "rst_rcvd"}) {
+                String value = value(key, defaultReport());
                 if (!value.isEmpty()) qso.put(key, value);
             }
-            ContestClient.Submission submission = new ContestClient.Submission(selectedId, id, qso.toString());
+            if (pota) Exchange.addParks(qso, station.park(), value("pota_ref", ""));
+            else selected.exchange().addTo(qso, key -> value(key, ""));
+            // Zero denotes a standalone Wavelog QSO with no contest link.
+            ContestClient.Submission submission = new ContestClient.Submission(pota ? 0 : selectedId, id, qso.toString());
             // Record the recovery marker before the first POST.
             if (!prefs.edit().putString(PENDING_ID, submission.id().toString())
                     .putLong(PENDING_CONTEST, submission.contestId())
@@ -264,6 +363,8 @@ public final class ContestActivity extends Activity {
             }
             pending = submission;
             sendPending(true);
+        } catch (IllegalArgumentException invalid) {
+            showError(invalid.getMessage());
         } catch (JSONException failure) {
             showError("Could not format the QSO.");
         }
@@ -287,13 +388,15 @@ public final class ContestActivity extends Activity {
                 if (id == 0) return false;
                 prefs.edit().putLong(REMOTE_ID, id).commit();
             }
-            request.link(qso, id);
+            if (qso.contestId() != 0) request.link(qso, id);
             return true;
         }, saved -> {
             if (!saved) return "Wavelog has no matching QSO yet. Check again before discarding.";
             clearPending();
-            for (String key : new String[]{"call", "rst_rcvd", "srx_string", "gridsquare"}) draft.remove(key);
-            return "QSO saved in the contest session.";
+            for (String key : new String[]{"call", "rst_rcvd", "stx", "srx", "srx_string", "gridsquare", "pota_ref"}) {
+                draft.remove(key);
+            }
+            return qso.contestId() == 0 ? "POTA QSO saved in Wavelog." : "QSO saved in the contest session.";
         }, failure -> {
             if (failure instanceof CreateRejected rejected) {
                 clearPending();
@@ -323,7 +426,7 @@ public final class ContestActivity extends Activity {
                     clearPending();
                     message = "";
                     error = false;
-                    if (contests.isEmpty()) loadContests();
+                    if (pota ? stations.isEmpty() : contests.isEmpty()) loadOptions();
                     else render();
                 }).show();
     }
@@ -404,13 +507,6 @@ public final class ContestActivity extends Activity {
         return view;
     }
 
-    private LinearLayout row(LinearLayout parent) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        parent.addView(row);
-        return row;
-    }
-
     private TextView title(LinearLayout parent, String value, int size) {
         TextView view = new TextView(this);
         view.setText(value);
@@ -424,6 +520,8 @@ public final class ContestActivity extends Activity {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF304132));
+        button.setTextColor(busy ? MUTED : GREEN);
         button.setEnabled(!busy);
         button.setOnClickListener(view -> action.run());
         parent.addView(button, layout(parent));
@@ -433,6 +531,4 @@ public final class ContestActivity extends Activity {
         return parent.getOrientation() == LinearLayout.HORIZONTAL
                 ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2);
     }
-
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

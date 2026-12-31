@@ -1,0 +1,20 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fitsSystemWindows="true" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="24dp" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textColor="#B9F36D" android:textStyle="bold"
+            android:textSize="17sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/choose_activity" android:textStyle="bold" android:textSize="29sp"
+            android:layout_marginTop="6dp" />
+        <Button android:id="@+id/contest" style="@style/ActivityChoice" android:text="@string/contest" />
+        <TextView style="@style/ChoiceDetail" android:text="@string/contest_detail" />
+        <Button android:id="@+id/pota" style="@style/ActivityChoice" android:text="@string/pota" />
+        <TextView style="@style/ChoiceDetail" android:text="@string/pota_detail" />
+        <Button android:id="@+id/tota" style="@style/ActivityChoice" android:text="@string/tota" />
+        <TextView style="@style/ChoiceDetail" android:text="@string/tota_detail" />
+        <TextView style="@style/ChoiceDetail" android:layout_marginTop="24dp" android:text="@string/remember" />
+    </LinearLayout>
+</ScrollView>

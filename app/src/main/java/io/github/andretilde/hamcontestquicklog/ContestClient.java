@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -26,7 +27,13 @@ final class ContestClient {
             .connectTimeout(12, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
 
-    record Contest(long id, long stationId, String name, String start) {
+    record Station(long id, String name, String grid, String park) {
+        @Override public String toString() {
+            return name + (grid.isEmpty() ? "" : " · " + grid) + (park.isEmpty() ? "" : " · " + park);
+        }
+    }
+
+    record Contest(long id, long stationId, String name, String start, Exchange exchange) {
         @Override public String toString() { return start.isEmpty() ? name : name + " · " + start; }
     }
 
@@ -46,7 +53,14 @@ final class ContestClient {
     private final String api;
     private final String token;
 
+    private final Call.Factory http;
+
     ContestClient(String url, String token) {
+        this(url, token, HTTP);
+    }
+
+    ContestClient(String url, String token, Call.Factory http) {
+        this.http = http;
         this.base = serverUrl(url);
         this.api = base + (base.endsWith("/index.php") ? "/api/v2" : "/index.php/api/v2");
         this.token = token.trim();
@@ -76,6 +90,25 @@ final class ContestClient {
         throw new IllegalArgumentException("Enter a Wavelog HTTPS URL without credentials, a query, or a fragment.");
     }
 
+    List<Station> stations() throws IOException, JSONException {
+        JSONArray entries = data(request("GET", url("/station"), null), 200).getJSONArray("data");
+        List<Station> result = new ArrayList<>();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject entry = entries.getJSONObject(i);
+            long id = entry.getLong("id");
+            if (id <= 0) throw new IOException("Wavelog returned an invalid station.");
+            String name = string(entry, "name");
+            if (name.isEmpty()) name = string(entry, "callsign");
+            result.add(new Station(id, name.isEmpty() ? "Station " + id : name,
+                    string(entry, "gridsquare"), string(entry, "pota")));
+        }
+        return result;
+    }
+
+    private static String string(JSONObject object, String key) {
+        return object.isNull(key) ? "" : object.optString(key).trim();
+    }
+
     List<Contest> contests() throws IOException, JSONException {
         JSONArray entries = data(request("GET", url("/contest"), null), 200).getJSONArray("data");
         List<Contest> result = new ArrayList<>();
@@ -86,7 +119,8 @@ final class ContestClient {
             if (id <= 0 || station <= 0) throw new IOException("Wavelog returned an invalid contest session.");
             String start = entry.optString("time_start", "");
             if (start.length() >= 10) start = start.substring(0, 10);
-            result.add(new Contest(id, station, entry.getString("contest_name"), start));
+            result.add(new Contest(id, station, entry.getString("contest_name"), start,
+                    Exchange.from(entry.optJSONObject("settings"))));
         }
         return result;
     }
@@ -162,7 +196,7 @@ final class ContestClient {
         Request request = new Request.Builder().url(url).header("Accept", "application/json")
                 .header("Authorization", "Bearer " + token)
                 .method(method, body == null ? null : RequestBody.create(body, JSON)).build();
-        try (okhttp3.Response response = HTTP.newCall(request).execute()) {
+        try (okhttp3.Response response = http.newCall(request).execute()) {
             int code = response.code();
             var responseBody = response.body();
             if (responseBody == null) return new Response(code, new JSONObject());
