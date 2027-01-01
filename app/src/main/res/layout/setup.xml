@@ -13,6 +13,8 @@
         <TextView style="@style/ChoiceDetail" android:text="@string/contest_detail" />
         <Button android:id="@+id/pota" style="@style/ActivityChoice" android:text="@string/pota" />
         <TextView style="@style/ChoiceDetail" android:text="@string/pota_detail" />
+        <Button android:id="@+id/local" style="@style/ActivityChoice" android:text="@string/local" />
+        <TextView style="@style/ChoiceDetail" android:text="@string/local_detail" />
         <Button android:id="@+id/tota" style="@style/ActivityChoice" android:text="@string/tota" />
         <TextView style="@style/ChoiceDetail" android:text="@string/tota_detail" />
         <TextView style="@style/ChoiceDetail" android:layout_marginTop="24dp" android:text="@string/remember" />

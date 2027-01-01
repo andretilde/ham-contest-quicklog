@@ -4,7 +4,9 @@
     <string name="contest">Wavelog contest</string>
     <string name="contest_detail">Use your Wavelog v2 session’s exchange fields and station location.</string>
     <string name="pota">POTA · Parks on the Air</string>
-    <string name="pota_detail">Activate a park, hunt from home or log park-to-park contacts in Wavelog.</string>
+    <string name="pota_detail">Activate or hunt offline, export ADIF or use Wavelog.</string>
+    <string name="local">Local log · ADIF</string>
+    <string name="local_detail">Log any contact without a server. Export or sync later.</string>
     <string name="tota">TOTA · Toilets on the Air</string>
     <string name="tota_detail">Choose a TOTA Watch event and a toilet. 40C3 has ended.</string>
     <string name="remember">Quicklog remembers your choice. Tap Change activity to switch.</string>

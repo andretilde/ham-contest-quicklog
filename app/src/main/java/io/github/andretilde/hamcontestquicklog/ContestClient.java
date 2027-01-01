@@ -27,7 +27,7 @@ final class ContestClient {
             .connectTimeout(12, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
 
-    record Station(long id, String name, String grid, String park) {
+    record Station(long id, String name, String grid, String park, String callsign) {
         @Override public String toString() {
             return name + (grid.isEmpty() ? "" : " · " + grid) + (park.isEmpty() ? "" : " · " + park);
         }
@@ -100,7 +100,7 @@ final class ContestClient {
             String name = string(entry, "name");
             if (name.isEmpty()) name = string(entry, "callsign");
             result.add(new Station(id, name.isEmpty() ? "Station " + id : name,
-                    string(entry, "gridsquare"), string(entry, "pota")));
+                    string(entry, "gridsquare"), string(entry, "pota"), string(entry, "callsign")));
         }
         return result;
     }

@@ -53,17 +53,20 @@ record Exchange(boolean serial, boolean text, boolean grid, String copyTo) {
         }
     }
 
+    static String parkReference(String input) {
+        String park = input.trim().toUpperCase(Locale.ROOT);
+        if (!park.isEmpty() && !park.matches("[A-Z0-9]+-[0-9]+")) {
+            throw new IllegalArgumentException("Enter one park reference, for example US-0001.");
+        }
+        return park;
+    }
+
     static void addParks(JSONObject qso, String mine, String theirs) throws JSONException {
-        String park = theirs.trim().toUpperCase(Locale.ROOT);
+        String park = parkReference(theirs);
         if (mine.isEmpty() && park.isEmpty()) {
-            throw new IllegalArgumentException("Enter their park or choose your park’s station profile.");
+            throw new IllegalArgumentException("Enter their park when hunting, or set your own park to activate.");
         }
-        if (!park.isEmpty()) {
-            if (!park.matches("[A-Z0-9]+-[0-9]+")) {
-                throw new IllegalArgumentException("Enter their park reference, for example US-0001.");
-            }
-            qso.put("pota_ref", park);
-        }
+        if (!park.isEmpty()) qso.put("pota_ref", park);
         if (!mine.isEmpty()) qso.put("my_pota_ref", mine);
     }
 }

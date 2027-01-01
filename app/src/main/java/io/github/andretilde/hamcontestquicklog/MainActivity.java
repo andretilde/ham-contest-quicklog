@@ -17,6 +17,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("setup", MODE_PRIVATE);
         setContentView(R.layout.setup);
+        findViewById(R.id.local).setOnClickListener(v -> open("local"));
         findViewById(R.id.contest).setOnClickListener(v -> open("contest"));
         findViewById(R.id.pota).setOnClickListener(v -> open("pota"));
         findViewById(R.id.tota).setOnClickListener(v -> chooseEvent());
@@ -27,8 +28,8 @@ public final class MainActivity extends Activity {
     private void open(String activity) {
         Intent intent;
         switch (activity) {
-            case "contest", "pota" -> intent = new Intent(this, ContestActivity.class)
-                    .putExtra("pota", activity.equals("pota"));
+            case "contest", "pota", "local" -> intent = new Intent(this, ContestActivity.class)
+                    .putExtra("pota", activity.equals("pota")).putExtra("local", activity.equals("local"));
             case "tota" -> {
                 String event = prefs.getString("event", "");
                 if (!TotaClient.validEvent(event)) return;

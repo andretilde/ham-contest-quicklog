@@ -1,10 +1,21 @@
 # Ham Contest Quicklog
 
-Android 8.0+ app for logging amateur radio contacts. On first launch choose **Wavelog contest**, **POTA** or **TOTA**. Quicklog remembers the choice. Tap **Change activity** to switch.
+Android 8.0+ app for logging amateur radio contacts. On first launch choose **Wavelog contest**, **POTA**, **Local log** or **TOTA**. Quicklog remembers the choice. Tap **Change activity** to switch.
+
+## Offline and POTA
+
+1. Choose **Local log** for general contacts, or **POTA** for park activity. If POTA is connected to Wavelog, tap **Log offline**.
+2. Enter your callsign. For an activation, enter your park. For hunting, leave your park blank and enter theirs. For park-to-park contacts, enter both. Use one park per side.
+3. Enter their callsign and frequency in MHz. Check the mode and reports. Tap **Save QSO**. The app records UTC and keeps your station and radio settings ready for the next contact.
+4. Open **Local logs**, choose a callsign, park and UTC day, then tap **Export ADIF**. Save the `.adi` file with Android’s file picker. Activators [submit the file to POTA](https://docs.pota.app/docs/activator_reference/submitting_logs.html) separately. Hunters keep their own log.
+
+Local contacts stay in private app storage until the app or its data is removed. Export before uninstalling. Each export includes the whole group, including synced contacts.
+
+For optional one-way upload, open **Local logs → Server settings**. Use a Wavelog v2 token with `station:read`, `qso:read` and `qso:write`. Select a log, tap **Sync**, choose a station matching your callsign and park and confirm. Only unsynced contacts are sent. Avoid also importing the same file into Wavelog.
 
 ## Wavelog v2
 
-Tap **Set server** and enter your Wavelog HTTPS URL and API v2 bearer token. Both modes share one connection. See [server requirements and API details](CONTEST-API.md).
+For direct online logging, choose **Wavelog contest** or **POTA → Switch to Wavelog**. Tap **Set server** and enter your Wavelog HTTPS URL and API v2 bearer token. All Wavelog features share one connection. Direct online entries stay on the server. See [server requirements and API details](CONTEST-API.md).
 
 - **Wavelog contest** uses an existing session’s station location and asks for the serials, exchange text or grid square configured in Wavelog. Enter serials manually. For a grid contest, check your station’s own locator in Wavelog first.
 - **POTA** uses Wavelog station profiles without a contest session. Choose a profile with your park reference to activate, or a profile without a park to hunt. Enter their park when hunting or working park-to-park. Quicklog keeps your station selected between contacts. Activators still [upload their ADIF logs to POTA](https://docs.pota.app/docs/rules.html) separately.

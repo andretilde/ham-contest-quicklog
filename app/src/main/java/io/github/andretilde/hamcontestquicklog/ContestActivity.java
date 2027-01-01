@@ -1,6 +1,7 @@
 package io.github.andretilde.hamcontestquicklog;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
@@ -19,13 +20,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -41,7 +39,6 @@ public final class ContestActivity extends QuicklogActivity {
     private static final String PENDING_BODY = "pending-body";
     private static final String REMOTE_ID = "remote-id";
     private static final String[] MODES = {"FM", "SSB", "CW", "AM", "FT8", "FT4", "RTTY", "DIGITALVOICE", "SSTV"};
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmmss", Locale.ROOT);
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
@@ -52,6 +49,8 @@ public final class ContestActivity extends QuicklogActivity {
     private List<ContestClient.Station> stations = Collections.emptyList();
     private ContestClient.Station station;
     private boolean pota;
+    private boolean local;
+    private LocalBook book;
     private ContestClient.Submission pending;
     private long selectedId;
     private String message = "";
@@ -64,6 +63,9 @@ public final class ContestActivity extends QuicklogActivity {
         draft = state == null ? new Bundle() : state.getBundle("draft");
         if (draft == null) draft = new Bundle();
         pota = getIntent().getBooleanExtra("pota", false);
+        local = getIntent().getBooleanExtra("local", false)
+                || (pota && prefs.getBoolean("local-pota", !prefs.contains("pota-station")));
+        book = new LocalBook(this, state);
         selectedId = prefs.getLong(pota ? "pota-station" : "contest", 0);
         String base = prefs.getString("server", "");
         if (!base.isEmpty()) client = new ContestClient(base, prefs.getString("token", ""));
@@ -73,13 +75,26 @@ public final class ContestActivity extends QuicklogActivity {
                     UUID.fromString(id), prefs.getString(PENDING_BODY, ""));
             message = (pending.contestId() == 0 ? "A POTA" : "A contest") + " QSO is awaiting confirmation.";
         }
-        if (client == null || pending != null) render();
+        if (local) {
+            if (state == null) {
+                draft.putString("mode", prefs.getString("local-mode", MODES[0]));
+                draft.putString("frequency", prefs.getString("local-frequency", ""));
+            }
+            message = "";
+            render();
+        } else if (client == null || pending != null) render();
         else loadOptions();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        book.saveState(state);
         state.putBundle("draft", draft);
         super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == LocalBook.EXPORT) book.exportResult(resultCode, data);
     }
 
     @Override protected void onDestroy() {
@@ -105,45 +120,28 @@ public final class ContestActivity extends QuicklogActivity {
         scroll.requestApplyInsets();
         form.requestFocus();
 
-        title(form, pota ? "Parks on the Air" : "Wavelog contest", 26);
-        if (client != null) title(form, client.base(), 14).setTextColor(MUTED);
+        title(form, pota ? "Parks on the Air" : local ? "Local log" : "Wavelog contest", 26).setTextColor(INK);
+        if (local) title(form, "On this device · Offline", 14).setTextColor(MUTED);
+        else if (client != null) title(form, client.base(), 14).setTextColor(MUTED);
         LinearLayout actions = row(form);
-        addButton(actions, client == null ? "Set server" : "Server settings", this::settings);
+        if (local) addButton(actions, "Local logs", () -> book.open(client, this::settings));
+        else addButton(actions, client == null ? "Set server" : "Server settings", this::settings);
         addButton(actions, "Change activity", this::finish);
+        if (pota) addButton(form, local ? "Switch to Wavelog" : "Log offline", this::togglePota);
 
         if (!message.isEmpty()) {
             TextView status = title(form, message, 15);
             status.setTextColor(error ? 0xFFFFB4A1 : 0xFFB9F36D);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
-        if (client == null) {
-            title(form, pota
-                    ? "Connect Wavelog v2 to log a hunt or activation. Choose a station profile with your park reference when activating."
-                    : "Connect Wavelog v2 and select an existing contest session. Your station profile supplies your location.", 17);
-            title(form, pota ? "Token scopes  ·  station:read, qso:read, qso:write"
-                    : "Token scopes  ·  contest:read, contest:write, qso:read, qso:write", 14);
-            return;
-        }
-        if (pending != null) {
-            title(form, "Pending QSO  " + pending.id(), 14);
-            addButton(form, "Check and finish logging", () -> sendPending(false));
-            addButton(form, "Discard pending QSO", this::confirmDiscard);
-            return;
-        }
-
-        addButton(form, pota ? "Refresh stations" : "Refresh contests", this::loadOptions);
-        if (pota) {
-            if (stations.isEmpty()) return;
-            title(form, "My station · Choose a park profile to activate or a home profile to hunt.", 15);
-            addButton(form, station == null ? "Choose station" : station.toString(), this::chooseStation);
-            if (station == null) return;
-            title(form, station.park().isEmpty() ? "Hunting" : "Activating " + station.park(), 18);
-        } else {
-            if (contests.isEmpty()) return;
-            addButton(form, selected == null ? "Choose contest" : selected.toString(), this::chooseContest);
-            if (selected == null) return;
-            title(form, "My location · Wavelog station " + selected.stationId(), 15);
-        }
+        if (local) {
+            LinearLayout mine = row(form);
+            field(mine, "My callsign", "station_callsign", callInput(), prefs.getString("my-call", ""));
+            if (pota) {
+                field(mine, "My park (activating)", "my_pota_ref", callInput(), prefs.getString("my-park", ""));
+                title(form, "Leave your park blank when hunting.", 14).setTextColor(MUTED);
+            }
+        } else if (!renderServer(form)) return;
         field(form, "Contacted callsign", "call", callInput(), "");
         field(form, "Frequency (MHz)", "frequency",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "");
@@ -152,11 +150,13 @@ public final class ContestActivity extends QuicklogActivity {
         report(reports, "sent", "rst_sent");
         report(reports, "received", "rst_rcvd");
         if (pota) {
-            field(form, station.park().isEmpty() ? "Their park (e.g. US-0001)" : "Their park (optional, park-to-park)",
+            field(form, local ? "Their park (hunting or park-to-park)" :
+                    station.park().isEmpty() ? "Their park (e.g. US-0001)" : "Their park (optional, park-to-park)",
                     "pota_ref", callInput(), "");
-            title(form, "Saves to Wavelog. Activators upload their ADIF log to POTA separately.", 14);
+            title(form, local ? "Export an activation from Local logs, then upload it to POTA."
+                    : "Saves to Wavelog. Activators upload their ADIF log to POTA separately.", 14);
         } else {
-            Exchange exchange = selected.exchange();
+            Exchange exchange = exchange();
             if (exchange.serial()) {
                 LinearLayout serials = row(form);
                 field(serials, "Serial sent", "stx", InputType.TYPE_CLASS_NUMBER, "");
@@ -180,7 +180,52 @@ public final class ContestActivity extends QuicklogActivity {
                 field(form, "Their grid square (optional)", "gridsquare", callInput(), "");
             }
         }
-        addButton(form, "Send QSO", this::submit);
+        addButton(form, local ? "Save QSO" : "Send QSO", this::submit);
+    }
+
+    private Exchange exchange() {
+        return local ? new Exchange(false, true, false, "") : selected.exchange();
+    }
+
+    private void togglePota() {
+        local = !local;
+        prefs.edit().putBoolean("local-pota", local).apply();
+        message = pending != null && !local ? "A QSO is awaiting confirmation." : "";
+        error = false;
+        if (local || client == null || pending != null) render();
+        else loadOptions();
+    }
+
+    private boolean renderServer(LinearLayout form) {
+        if (client == null) {
+            title(form, pota
+                    ? "Connect Wavelog v2 to log a hunt or activation. Choose a station profile with your park reference when activating."
+                    : "Connect Wavelog v2 and select an existing contest session. Your station profile supplies your location.", 17);
+            title(form, pota ? "Token scopes  ·  station:read, qso:read, qso:write"
+                    : "Token scopes  ·  contest:read, contest:write, qso:read, qso:write", 14);
+            return false;
+        }
+        if (pending != null) {
+            title(form, "Pending QSO  " + pending.id(), 14);
+            addButton(form, "Check and finish logging", () -> sendPending(false));
+            addButton(form, "Discard pending QSO", this::confirmDiscard);
+            return false;
+        }
+
+        addButton(form, pota ? "Refresh stations" : "Refresh contests", this::loadOptions);
+        if (pota) {
+            if (stations.isEmpty()) return false;
+            title(form, "My station · Choose a park profile to activate or a home profile to hunt.", 15);
+            addButton(form, station == null ? "Choose station" : station.toString(), this::chooseStation);
+            if (station == null) return false;
+            title(form, station.park().isEmpty() ? "Hunting" : "Activating " + station.park(), 18);
+        } else {
+            if (contests.isEmpty()) return false;
+            addButton(form, selected == null ? "Choose contest" : selected.toString(), this::chooseContest);
+            if (selected == null) return false;
+            title(form, "My location · Wavelog station " + selected.stationId(), 15);
+        }
+        return true;
     }
 
     private void settings() {
@@ -223,12 +268,16 @@ public final class ContestActivity extends QuicklogActivity {
                 stations = Collections.emptyList();
                 station = null;
                 prefs.edit().remove("contest").remove("pota-station").apply();
-                draft.clear();
+                if (!local) draft.clear();
             }
             client = configured;
             prefs.edit().putString("server", configured.base()).putString("token", secret).apply();
             dialog.dismiss();
-            if (pending == null) loadOptions();
+            if (local) {
+                message = "Server saved. Use Local logs to sync when ready.";
+                error = false;
+                render();
+            } else if (pending == null) loadOptions();
             else render();
         });
     }
@@ -319,40 +368,28 @@ public final class ContestActivity extends QuicklogActivity {
     }
 
     private void submit() {
-        String call = value("call", "").toUpperCase(Locale.ROOT);
-        if (!call.matches("[A-Z0-9/]{3,20}")) {
-            showError("Enter the contacted callsign using letters, digits, or /.");
-            return;
-        }
-        long hz;
-        String band;
         try {
-            hz = new BigDecimal(value("frequency", "").replace(',', '.')).movePointRight(6).longValueExact();
-            band = AdifBand.forFrequency(hz);
-        } catch (ArithmeticException | IllegalArgumentException invalid) {
-            showError("Enter an amateur-band frequency in MHz, for example 145.500.");
-            return;
-        }
-        try {
-            UUID id = UUID.randomUUID();
-            LocalDateTime utc = LocalDateTime.now(ZoneOffset.UTC);
-            JSONObject qso = new JSONObject();
-            qso.put("station_profile_id", pota ? station.id() : selected.stationId());
-            qso.put("call", call);
-            qso.put("qso_date", utc.toLocalDate().toString());
-            qso.put("time_on", utc.format(TIME));
-            qso.put("freq", hz);
-            qso.put("band", band);
-            qso.put("mode", draft.getString("mode", MODES[0]));
-            qso.put("comment", ContestClient.marker(id));
+            JSONObject qso = Adif.contact(value("call", ""), value("frequency", ""),
+                    draft.getString("mode", MODES[0]), LocalDateTime.now(ZoneOffset.UTC));
             for (String key : new String[]{"rst_sent", "rst_rcvd"}) {
                 String value = value(key, defaultReport());
                 if (!value.isEmpty()) qso.put(key, value);
             }
-            if (pota) Exchange.addParks(qso, station.park(), value("pota_ref", ""));
-            else selected.exchange().addTo(qso, key -> value(key, ""));
-            // Zero denotes a standalone Wavelog QSO with no contest link.
-            ContestClient.Submission submission = new ContestClient.Submission(pota ? 0 : selectedId, id, qso.toString());
+            if (pota) {
+                String mine = local ? Exchange.parkReference(value("my_pota_ref", prefs.getString("my-park", "")))
+                        : station.park();
+                Exchange.addParks(qso, mine, value("pota_ref", ""));
+            } else exchange().addTo(qso, key -> value(key, ""));
+            if (local) {
+                String mine = Adif.callsign(value("station_callsign", prefs.getString("my-call", "")));
+                if (mine.equals(qso.getString("call"))) throw new IllegalArgumentException("Enter the other station’s callsign.");
+                qso.put("station_callsign", mine);
+                Adif.validateLocal(qso);
+                saveLocal(qso);
+                return;
+            }
+            ContestClient.Submission submission = Adif.submission(qso, UUID.randomUUID(),
+                    pota ? station.id() : selected.stationId(), pota ? 0 : selectedId);
             // Record the recovery marker before the first POST.
             if (!prefs.edit().putString(PENDING_ID, submission.id().toString())
                     .putLong(PENDING_CONTEST, submission.contestId())
@@ -367,6 +404,29 @@ public final class ContestActivity extends QuicklogActivity {
             showError(invalid.getMessage());
         } catch (JSONException failure) {
             showError("Could not format the QSO.");
+        }
+    }
+
+    private void saveLocal(JSONObject qso) {
+        String mode = draft.getString("mode", MODES[0]);
+        String frequency = value("frequency", "");
+        start("Saving on device…", () -> {
+            LocalLog.get(this).save(qso);
+            var editor = prefs.edit().putString("my-call", qso.getString("station_callsign"))
+                    .putString("local-mode", mode).putString("local-frequency", frequency);
+            if (pota) editor.putString("my-park", qso.optString("my_pota_ref"));
+            editor.apply();
+            return qso.getString("call");
+        }, call -> {
+            nextContact();
+            draft.remove("stx_string");
+            return call + " saved on this device.";
+        }, failure -> "Could not save this QSO. Check available storage and try again.");
+    }
+
+    private void nextContact() {
+        for (String key : new String[]{"call", "rst_rcvd", "stx", "srx", "srx_string", "gridsquare", "pota_ref"}) {
+            draft.remove(key);
         }
     }
 
@@ -393,9 +453,7 @@ public final class ContestActivity extends QuicklogActivity {
         }, saved -> {
             if (!saved) return "Wavelog has no matching QSO yet. Check again before discarding.";
             clearPending();
-            for (String key : new String[]{"call", "rst_rcvd", "stx", "srx", "srx_string", "gridsquare", "pota_ref"}) {
-                draft.remove(key);
-            }
+            nextContact();
             return qso.contestId() == 0 ? "POTA QSO saved in Wavelog." : "QSO saved in the contest session.";
         }, failure -> {
             if (failure instanceof CreateRejected rejected) {
@@ -431,7 +489,7 @@ public final class ContestActivity extends QuicklogActivity {
                 }).show();
     }
 
-    private <T> void start(String label, Callable<T> operation,
+    <T> void start(String label, Callable<T> operation,
                            Function<T, String> success, Function<Exception, String> failure) {
         busy = true;
         message = label;
@@ -455,7 +513,7 @@ public final class ContestActivity extends QuicklogActivity {
         render();
     }
 
-    private static String failureMessage(Exception failure) {
+    static String failureMessage(Exception failure) {
         if (failure instanceof java.net.SocketTimeoutException) return "The contest server timed out.";
         if (failure instanceof java.net.UnknownHostException) return "Could not resolve the contest server.";
         if (failure instanceof javax.net.ssl.SSLException) return "Could not establish HTTPS with the contest server.";

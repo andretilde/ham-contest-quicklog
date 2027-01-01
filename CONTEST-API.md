@@ -5,6 +5,14 @@ Use an HTTPS Wavelog 3.2.7 or compatible server and an API v2 bearer token. Both
 - **Contest** also needs `contest:read` and `contest:write`. Create the session in Wavelog first. Its `station_id` supplies your identity and location. Session `settings.exchangefields` selects serials (`stx`, `srx`), text (`stx_string`, `srx_string`) and their locator (`gridsquare`).
 - **POTA** also needs `station:read`. Choose a station location. Its `pota` value supplies `my_pota_ref` for activations. The other station’s `pota_ref` is required for hunting and optional for activations. The app saves directly to Wavelog without creating or linking a contest session.
 
+## Local log and ADIF
+
+The offline log stores [ADIF 3.1.8](https://www.adif.org/318/ADIF_318.htm) fields in SQLite. An export groups one station callsign, own park and UTC day. It includes `MY_POTA_REF` and `POTA_REF` when present, plus the corresponding `MY_SIG`, `MY_SIG_INFO`, `SIG` and `SIG_INFO` for [POTA park-to-park credit](https://docs.pota.app/docs/activator_reference/park_2_park.html).
+
+Manual sync uses the POTA token scopes for all local logs. It converts ADIF dates and MHz to Wavelog dates and Hz, submits each contact to a matching station and saves the returned ID. An interrupted attempt is checked by its original marker on the same server and station before a retry is offered. Synced contacts stay local and are skipped in subsequent uploads. Sync does not download QSOs or link them to contest sessions.
+
+## Requests
+
 The app appends `/index.php/api/v2` to the server URL. It sends UTF-8 JSON with `Authorization: Bearer <token>` and reads Wavelog’s `data`, `meta`, and `error` envelopes.
 
 | Request | Purpose |
