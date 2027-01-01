@@ -3,36 +3,62 @@ package io.github.andretilde.hamcontestquicklog;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Protocol;
-import okhttp3.Response;
-import okhttp3.ResponseBody;
-import okio.Buffer;
 
 import static org.junit.Assert.*;
 
 public class ContestClientTest {
-    private static ContestClient fixture(String method, String path, int status, String data) {
-        OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
-            var request = chain.request();
-            assertEquals("Bearer fixture", request.header("Authorization"));
-            assertEquals(method, request.method());
-            assertEquals("/log/index.php/api/v2/" + path, request.url().encodedPath());
-            if (request.body() != null) {
-                Buffer body = new Buffer();
-                request.body().writeTo(body);
-                if (method.equals("PATCH")) assertEquals("{\"link_qso_ids\":[123]}", body.readUtf8());
-                else assertEquals("{\"pota_ref\":\"US-0001\"}", body.readUtf8());
-            }
-            return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                    .code(status).message("fixture")
-                    .body(ResponseBody.create("{\"data\":" + data + "}", MediaType.get("application/json")))
-                    .build();
-        }).build();
-        return new ContestClient("https://example.invalid/log/", "fixture", http);
+    private static ContestClient fixture(String expectedMethod, String path, int status, String data) {
+        return new ContestClient("https://example.invalid/log/", "fixture", endpoint -> {
+            assertEquals("https://example.invalid/log/index.php/api/v2/" + path, endpoint.toString());
+            return new HttpURLConnection(endpoint) {
+                private final ByteArrayOutputStream body = new ByteArrayOutputStream();
+
+                @Override public void connect() {}
+                @Override public void disconnect() {}
+                @Override public boolean usingProxy() { return false; }
+                // Android's HTTP implementation supports PATCH, the desktop JDK's does not.
+                @Override public void setRequestMethod(String value) { this.method = value; }
+                @Override public OutputStream getOutputStream() { return body; }
+                @Override public int getResponseCode() {
+                    assertEquals("Bearer fixture", getRequestProperty("Authorization"));
+                    assertFalse(getInstanceFollowRedirects());
+                    assertFalse(getUseCaches());
+                    assertEquals(expectedMethod, getRequestMethod());
+                    if (getDoOutput()) {
+                        assertEquals(fixedContentLength, body.size());
+                        String sent = new String(body.toByteArray(), StandardCharsets.UTF_8);
+                        if ("PATCH".equals(getRequestMethod())) assertEquals("{\"link_qso_ids\":[123]}", sent);
+                        else assertEquals("{\"pota_ref\":\"US-0001\"}", sent);
+                    }
+                    return status;
+                }
+                @Override public InputStream getInputStream() {
+                    return new ByteArrayInputStream(("{\"data\":" + data + "}").getBytes(StandardCharsets.UTF_8));
+                }
+            };
+        });
+    }
+
+    @Test public void recoveryEncodesPortableCall() throws Exception {
+        UUID id = UUID.randomUUID();
+        var submission = new ContestClient.Submission(0, id, """
+                {"station_profile_id":1,"call":"DL1ABC/P","qso_date":"2027-01-01"}
+                """);
+        String path = "qso?station_id=1&callsign=DL1ABC%2FP&qso_since=2027-01-01&qso_until=2027-01-01&per_page=100&page=1";
+        assertEquals(123, fixture("GET", path, 200,
+                "[{\"id\":123,\"comment\":\"" + ContestClient.marker(id) + "\"}]").find(submission));
+    }
+
+    @Test public void refusesRedirectWithoutSendingTokenElsewhere() {
+        var client = fixture("GET", "station", 302, "");
+        assertEquals(302, assertThrows(ContestClient.Rejected.class, client::stations).status);
     }
 
     @Test public void stationListDistinguishesHunterAndActivator() throws Exception {

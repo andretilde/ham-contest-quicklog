@@ -46,7 +46,7 @@ jobs:
           apk="ham-contest-quicklog-${tag}.apk"
 
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft --generate-notes \
+            gh release create "$tag" --verify-tag --draft --notes-from-tag \
               --title "Ham Contest Quicklog ${tag#v}"
           fi
 
