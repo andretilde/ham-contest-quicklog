@@ -37,9 +37,12 @@ public class ContestClientTest {
 
     @Test public void stationListDistinguishesHunterAndActivator() throws Exception {
         var stations = fixture("GET", "station", 200, """
-                [{"id":10,"name":"Home","pota":null,"gridsquare":"JO62"},
+                [{"id":10,"callsign":"dl1abc/p","pota":null,"gridsquare":"JO62"},
                  {"id":22,"name":"Portable","pota":"DE-1234"}]
                 """).stations();
+        assertEquals("DL1ABC/P", stations.get(0).callsign());
+        assertEquals("DL1ABC/P", stations.get(0).name());
+        assertEquals("Portable", stations.get(1).name());
         assertEquals("", stations.get(0).park());
         assertEquals("JO62", stations.get(0).grid());
         assertEquals("DE-1234", stations.get(1).park());

@@ -97,10 +97,11 @@ final class ContestClient {
             JSONObject entry = entries.getJSONObject(i);
             long id = entry.getLong("id");
             if (id <= 0) throw new IOException("Wavelog returned an invalid station.");
+            String callsign = string(entry, "callsign").toUpperCase(Locale.ROOT);
             String name = string(entry, "name");
-            if (name.isEmpty()) name = string(entry, "callsign");
+            if (name.isEmpty() || name.equalsIgnoreCase(callsign)) name = callsign;
             result.add(new Station(id, name.isEmpty() ? "Station " + id : name,
-                    string(entry, "gridsquare"), string(entry, "pota"), string(entry, "callsign")));
+                    string(entry, "gridsquare"), string(entry, "pota"), callsign));
         }
         return result;
     }

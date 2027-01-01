@@ -73,7 +73,7 @@ final class TotaClient {
             setLoggingMode(path, false, "");
             log = logForm(requirePage(request(path, null, true)));
         }
-        return directory(log, values(mode, "#trainingcallsigns option"));
+        return directory(log, callsigns(mode, "#trainingcallsigns option"));
     }
 
     String save(Contact contact) throws IOException {
@@ -134,7 +134,7 @@ final class TotaClient {
                 channels.add(new Channel(option.val(), option.text()));
             }
         }
-        return new Directory(values(log, "#knowncallsigns option"), training,
+        return new Directory(callsigns(log, "#knowncallsigns option"), training,
                 values(log, "#mode option"), channels, channelOnly, frequency.val(), mode.val());
     }
 
@@ -146,6 +146,12 @@ final class TotaClient {
 
     private static List<String> values(Document doc, String selector) {
         return doc.select(selector).eachAttr("value");
+    }
+
+    private static List<String> callsigns(Document doc, String selector) {
+        List<String> calls = new ArrayList<>(values(doc, selector));
+        calls.replaceAll(TotaClient::normalize);
+        return calls;
     }
 
     static String normalize(String value) {

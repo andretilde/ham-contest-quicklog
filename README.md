@@ -9,6 +9,8 @@ Android 8.0+ app for logging amateur radio contacts. On first launch choose **Wa
 3. Enter their callsign and frequency in MHz. Check the mode and reports. Tap **Save QSO**. The app records UTC and keeps your station and radio settings ready for the next contact.
 4. Open **Local logs**, choose a callsign, park and UTC day, then tap **Export ADIF**. Save the `.adi` file with Android’s file picker. Activators [submit the file to POTA](https://docs.pota.app/docs/activator_reference/submitting_logs.html) separately. Hunters keep their own log.
 
+In **Local log → Optional fields**, choose which extra inputs to show. The app remembers your choices and clears the values after each contact. You can add the other station’s grid square, their name, notes or a contest exchange. RS describes the signal. Exchange fields record additional contest information such as a zone. Callsigns are automatically capitalized across all modes.
+
 Local contacts stay in private app storage until the app or its data is removed. Export before uninstalling. Each export includes the whole group, including synced contacts.
 
 For optional one-way upload, open **Local logs → Server settings**. Use a Wavelog v2 token with `station:read`, `qso:read` and `qso:write`. Select a log, tap **Sync**, choose a station matching your callsign and park and confirm. Only unsynced contacts are sent. Avoid also importing the same file into Wavelog.

@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Build;
+import android.text.InputFilter;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.Locale;
 import java.util.function.Consumer;
 
 abstract class QuicklogActivity extends Activity {
@@ -19,6 +22,22 @@ abstract class QuicklogActivity extends Activity {
     static final int INK = Color.rgb(244, 249, 239);
     static final int MUTED = Color.rgb(181, 199, 181);
     static final int ERROR = Color.rgb(255, 180, 161);
+
+    static void uppercaseCallsign(TextView field) {
+        // Keyboard capitalization alone does not cover paste, hardware keys or autocomplete.
+        InputFilter caps;
+        if (Build.VERSION.SDK_INT >= 27) {
+            caps = new InputFilter.AllCaps(Locale.ROOT);
+        } else {
+            // Android 8.0 lacks the locale-aware constructor. Callsigns always use ASCII I.
+            caps = (source, start, end, dest, dstart, dend) -> {
+                String original = source.subSequence(start, end).toString();
+                String upper = original.toUpperCase(Locale.ROOT);
+                return upper.equals(original) ? null : upper;
+            };
+        }
+        field.setFilters(new InputFilter[]{caps});
+    }
 
     final LinearLayout row(LinearLayout parent) {
         LinearLayout row = new LinearLayout(this);

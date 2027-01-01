@@ -5,6 +5,8 @@ import org.junit.Test;
 
 import java.io.StringWriter;
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,6 +61,33 @@ public class AdifTest {
         assertEquals("FT4", fields.getString("submode"));
         assertEquals("DL1ABC", fields.getString("station_callsign"));
         assertFalse(fields.has("comment"));
+    }
+
+    @Test public void hiddenAndEmptyFieldsStayOutOfLocalRecords() throws Exception {
+        JSONObject fields = new JSONObject().put("rst_sent", "59").put("rst_rcvd", "57");
+        LocalField.addTo(fields, Set.of(), key -> "hidden");
+        LocalField.addTo(fields, Set.of("GRID", "NOTES"), key -> "  ");
+        assertEquals(2, fields.length());
+        assertEquals("59", fields.getString("rst_sent"));
+        assertEquals("57", fields.getString("rst_rcvd"));
+    }
+
+    @Test public void selectedFieldsKeepTheirCaseAndExchangeIsSeparateFromReports() throws Exception {
+        var input = Map.of("name", "Jean", "notes", "First QSO", "gridsquare", "jo62qm",
+                "stx_string", "001", "srx_string", "012");
+        JSONObject fields = new JSONObject().put("rst_sent", "59");
+        LocalField.addTo(fields, Set.of("GRID", "NAME", "NOTES", "EXCHANGE"), input::get);
+        StringWriter writer = new StringWriter();
+        Adif.writeRecord(writer, fields);
+        String adi = writer.toString();
+        assertTrue(adi.contains("<GRIDSQUARE:6>JO62QM"));
+        assertTrue(adi.contains("<NAME:4>Jean"));
+        assertTrue(adi.contains("<NOTES:9>First QSO"));
+        assertTrue(adi.contains("<RST_SENT:2>59"));
+        assertTrue(adi.contains("<STX_STRING:3>001"));
+        assertTrue(adi.contains("<SRX_STRING:3>012"));
+        assertThrows(IllegalArgumentException.class, () ->
+                LocalField.addTo(new JSONObject(), Set.of("GRID"), key -> "bad"));
     }
 
     @Test public void personalLogsNeedNoPark() throws Exception {

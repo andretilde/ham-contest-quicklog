@@ -23,7 +23,9 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -34,6 +36,7 @@ import java.util.function.Supplier;
 
 public final class ContestActivity extends QuicklogActivity {
     private static final String PREFERENCES = "wavelog-server";
+    private static final String LOCAL_FIELDS = "local-fields";
     private static final String PENDING_ID = "pending-id";
     private static final String PENDING_CONTEST = "pending-contest";
     private static final String PENDING_BODY = "pending-body";
@@ -51,6 +54,7 @@ public final class ContestActivity extends QuicklogActivity {
     private boolean pota;
     private boolean local;
     private LocalBook book;
+    private Set<String> localFields;
     private ContestClient.Submission pending;
     private long selectedId;
     private String message = "";
@@ -66,6 +70,7 @@ public final class ContestActivity extends QuicklogActivity {
         local = getIntent().getBooleanExtra("local", false)
                 || (pota && prefs.getBoolean("local-pota", !prefs.contains("pota-station")));
         book = new LocalBook(this, state);
+        localFields = prefs.getStringSet(LOCAL_FIELDS, Collections.emptySet());
         selectedId = prefs.getLong(pota ? "pota-station" : "contest", 0);
         String base = prefs.getString("server", "");
         if (!base.isEmpty()) client = new ContestClient(base, prefs.getString("token", ""));
@@ -155,8 +160,21 @@ public final class ContestActivity extends QuicklogActivity {
                     "pota_ref", callInput(), "");
             title(form, local ? "Export an activation from Local logs, then upload it to POTA."
                     : "Saves to Wavelog. Activators upload their ADIF log to POTA separately.", 14);
+        } else if (local) {
+            addButton(form, "Optional fields", this::chooseLocalFields);
+            for (LocalField extra : LocalField.values()) {
+                if (!localFields.contains(extra.name())) continue;
+                if (extra == LocalField.EXCHANGE) {
+                    LinearLayout pair = row(form);
+                    field(pair, "Exchange sent", "stx_string", callInput(), "");
+                    field(pair, "Exchange received", "srx_string", callInput(), "");
+                } else {
+                    int input = extra == LocalField.GRID ? callInput() : InputType.TYPE_CLASS_TEXT;
+                    field(form, extra.label, extra.keys[0], input, "");
+                }
+            }
         } else {
-            Exchange exchange = exchange();
+            Exchange exchange = selected.exchange();
             if (exchange.serial()) {
                 LinearLayout serials = row(form);
                 field(serials, "Serial sent", "stx", InputType.TYPE_CLASS_NUMBER, "");
@@ -183,8 +201,27 @@ public final class ContestActivity extends QuicklogActivity {
         addButton(form, local ? "Save QSO" : "Send QSO", this::submit);
     }
 
-    private Exchange exchange() {
-        return local ? new Exchange(false, true, false, "") : selected.exchange();
+    private void chooseLocalFields() {
+        LocalField[] fields = LocalField.values();
+        String[] labels = new String[fields.length];
+        boolean[] checked = new boolean[fields.length];
+        for (int i = 0; i < fields.length; i++) {
+            labels[i] = fields[i].label;
+            checked[i] = localFields.contains(fields[i].name());
+        }
+        new AlertDialog.Builder(this).setTitle("Optional fields")
+                .setMultiChoiceItems(labels, checked, (dialog, i, enabled) -> checked[i] = enabled)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Apply", (dialog, which) -> {
+                    Set<String> enabled = new HashSet<>();
+                    for (int i = 0; i < fields.length; i++) {
+                        if (checked[i]) enabled.add(fields[i].name());
+                        else for (String key : fields[i].keys) draft.remove(key);
+                    }
+                    localFields = enabled;
+                    prefs.edit().putStringSet(LOCAL_FIELDS, enabled).apply();
+                    render();
+                }).show();
     }
 
     private void togglePota() {
@@ -379,7 +416,11 @@ public final class ContestActivity extends QuicklogActivity {
                 String mine = local ? Exchange.parkReference(value("my_pota_ref", prefs.getString("my-park", "")))
                         : station.park();
                 Exchange.addParks(qso, mine, value("pota_ref", ""));
-            } else exchange().addTo(qso, key -> value(key, ""));
+            } else if (local) {
+                LocalField.addTo(qso, localFields, key -> value(key, ""));
+            } else {
+                selected.exchange().addTo(qso, key -> value(key, ""));
+            }
             if (local) {
                 String mine = Adif.callsign(value("station_callsign", prefs.getString("my-call", "")));
                 if (mine.equals(qso.getString("call"))) throw new IllegalArgumentException("Enter the other station’s callsign.");
@@ -419,7 +460,9 @@ public final class ContestActivity extends QuicklogActivity {
             return qso.getString("call");
         }, call -> {
             nextContact();
-            draft.remove("stx_string");
+            for (LocalField extra : LocalField.values()) {
+                for (String key : extra.keys) draft.remove(key);
+            }
             return call + " saved on this device.";
         }, failure -> "Could not save this QSO. Check available storage and try again.");
     }
@@ -541,6 +584,7 @@ public final class ContestActivity extends QuicklogActivity {
         view.setSingleLine(true);
         view.setInputType(inputType);
         view.setContentDescription(label);
+        if (key.equals("call") || key.equals("station_callsign")) uppercaseCallsign(view);
         view.setText(draft.getString(key, fallback));
         view.setEnabled(!busy);
         watch(view, value -> draft.putString(key, value));

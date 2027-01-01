@@ -44,13 +44,15 @@ record Exchange(boolean serial, boolean text, boolean grid, String copyTo) {
                 if (copyTo.equals("dok")) qso.put("darc_dok", received);
             }
         }
-        if (grid || !locator.isEmpty()) {
-            locator = locator.toUpperCase(Locale.ROOT);
-            if (!locator.matches("[A-R]{2}[0-9]{2}(?:[A-X]{2}(?:[0-9]{2}(?:[A-X]{2})?)?)?")) {
-                throw new IllegalArgumentException("Enter their Maidenhead grid, for example JO62 or JO62QM.");
-            }
-            qso.put("gridsquare", locator);
+        if (grid || !locator.isEmpty()) qso.put("gridsquare", gridSquare(locator));
+    }
+
+    static String gridSquare(String input) {
+        String locator = input.toUpperCase(Locale.ROOT);
+        if (!locator.matches("[A-R]{2}[0-9]{2}(?:[A-X]{2}(?:[0-9]{2}(?:[A-X]{2})?)?)?")) {
+            throw new IllegalArgumentException("Enter their Maidenhead grid, for example JO62 or JO62QM.");
         }
+        return locator;
     }
 
     static String parkReference(String input) {

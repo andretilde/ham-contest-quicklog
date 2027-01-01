@@ -540,6 +540,7 @@ public final class TotaActivity extends QuicklogActivity {
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        uppercaseCallsign(field);
         field.setText(value);
         field.setEnabled(!sending);
         field.setThreshold(1);
